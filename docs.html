@@ -35,6 +35,12 @@
   h1{font-family:'Jua',sans-serif;font-size:clamp(30px,7vw,46px);margin:10px 0 6px;
      background:linear-gradient(180deg,#fff,var(--amber-soft));-webkit-background-clip:text;background-clip:text;color:transparent;}
   .tagline{color:var(--muted);font-size:15px;}
+  .live{margin-top:14px;font-family:'Jua',sans-serif;font-size:15px;color:var(--amber-soft);}
+  .live a{color:var(--green);text-decoration:none;border-bottom:1px dashed var(--green);}
+  .live a:hover{color:#aeffd0;}
+  .live .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--green);
+    box-shadow:0 0 8px var(--green);margin-right:6px;vertical-align:middle;animation:pulse 1.8s ease-in-out infinite;}
+  @keyframes pulse{50%{opacity:.35;}}
   .badges{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:16px;}
   .badge{font-family:'Jua',sans-serif;font-size:13px;padding:5px 13px;border-radius:999px;
     background:rgba(30,19,56,.7);border:1px solid var(--stroke);color:var(--amber-soft);}
@@ -120,12 +126,13 @@
     <h1>마녀의 물약 상점</h1>
     <div class="tagline">단일 HTML 파일로 만든 마녀 포션 제조 타이쿤 게임</div>
     <div class="badges">
-      <span class="badge v">버전 1.1</span>
+      <span class="badge v">버전 1.2</span>
       <span class="badge">HTML · CSS · JS</span>
       <span class="badge">빌드 도구 없음</span>
       <span class="badge">반응형 모바일</span>
-      <span class="badge">2026-07-29</span>
+      <span class="badge">Firebase 온라인 랭킹</span>
     </div>
+    <p class="live"><span class="dot"></span> 라이브: <a href="https://tiny-potion-shop.web.app" target="_blank" rel="noopener">tiny-potion-shop.web.app</a></p>
   </header>
 
   <nav class="toc">
@@ -147,10 +154,12 @@
   <section id="run">
     <h2><span class="em">▶️</span> 실행 방법</h2>
     <div class="card">
+      <h3 style="margin-top:0">🌐 온라인으로 바로 플레이 (배포됨)</h3>
+      <p>아무 기기의 브라우저에서 <a class="inline" href="https://tiny-potion-shop.web.app" target="_blank" rel="noopener"><strong>tiny-potion-shop.web.app</strong></a> 접속 → 끝. 리더보드가 <strong>모든 기기에서 공유</strong>됩니다.</p>
+      <h3>💾 로컬 파일로 실행</h3>
       <ol class="steps">
         <li><code>potion-crafter.html</code> 파일을 더블클릭하거나 브라우저로 열기</li>
         <li>닉네임을 입력하고 <strong>조제 시작</strong> 클릭</li>
-        <li>끝! (인터넷 연결 시 귀여운 한글 폰트가 적용됩니다)</li>
       </ol>
       <p class="note">📱 스마트폰 브라우저에서도 그대로 플레이 가능합니다. 별도 설치·서버가 필요 없습니다.</p>
     </div>
@@ -220,7 +229,8 @@
   </section>
 
   <section id="firebase">
-    <h2><span class="em">🔥</span> 온라인 랭킹 (Firebase Firestore · 선택)</h2>
+    <h2><span class="em">🔥</span> 온라인 랭킹 (Firebase Firestore)</h2>
+    <p class="note">✅ <strong>현재 프로젝트 <code>tiny-potion-shop</code>에 연결·배포 완료.</strong> 온라인 랭킹이 실제로 동작 중이며, 보안 규칙(<code>leaderboard</code>만 허용·형식 검증)도 배포되어 적용 중입니다. 아래는 다른 프로젝트에 새로 붙일 때의 설정법입니다.</p>
     <p>프론트엔드에서 CDN만으로 붙는 방식이라 별도 백엔드 서버가 필요 없습니다.
        <strong>설정하지 않으면 자동으로 로컬 랭킹으로 동작</strong>하므로 원할 때만 켜면 됩니다.</p>
 
@@ -297,8 +307,11 @@ service cloud.firestore {
       <h3 style="margin-top:0">📁 폴더 구성</h3>
       <pre style="margin-bottom:0"><code>C:\Work\Potion Crafter\
 ├─ <span class="c-fn">potion-crafter.html</span>   <span class="c-com"># 게임 본체 (이 파일 하나로 실행)</span>
+├─ <span class="c-fn">index.html</span>            <span class="c-com"># 루트 접속 → 게임으로 이동</span>
 ├─ <span class="c-fn">docs.html</span>             <span class="c-com"># 이 문서 페이지</span>
 ├─ <span class="c-fn">README.md</span>             <span class="c-com"># 마크다운 설명서</span>
+├─ <span class="c-fn">firebase.json</span>         <span class="c-com"># Firebase Hosting 배포 설정</span>
+├─ <span class="c-fn">firestore.rules</span>       <span class="c-com"># Firestore 보안 규칙</span>
 └─ <span class="c-fn">.gitignore</span></code></pre>
     </div>
   </section>
@@ -317,12 +330,15 @@ service cloud.firestore {
       <li><span class="n">09</span> 랭킹 규칙 정교화 — 다시 시작은 점수 갱신, 시작 화면 중복 닉네임은 새 등록</li>
       <li><span class="n">10</span> Firebase(Firestore) 온라인 랭킹 연동(CDN) — 미설정 시 로컬 랭킹으로 자동 폴백</li>
       <li><span class="n">11</span> 반응형 모바일 개편 — 전체화면 세로형 레이아웃 + 하단 큼직한 터치버튼</li>
+      <li><span class="n">12</span> 실제 Firebase 계정(<code>tiny-potion-shop</code>) 연동 — 로컬 서버에서 저장/조회 실동작 검증</li>
+      <li><span class="n">13</span> Firebase Hosting 배포 — <code>tiny-potion-shop.web.app</code> 공개. 첫 배포 시 <code>.git</code> 노출 발견 → ignore 규칙 강화 후 재배포로 차단(민감 경로 404 확인)</li>
+      <li><span class="n">14</span> Firestore 보안 규칙 배포·적용 — 테스트 모드 해제, <code>leaderboard</code>만 허용·형식 검증·삭제/타 컬렉션 차단(실사이트 검증)</li>
     </ul>
   </section>
 
   <footer>
-    🔮 마녀의 물약 상점 · 버전 1.1 · 2026-07-29<br>
-    게임 실행: <a href="potion-crafter.html">potion-crafter.html</a> · 마크다운 문서: README.md
+    🔮 마녀의 물약 상점 · 버전 1.2 · 2026-07-29<br>
+    라이브: <a href="https://tiny-potion-shop.web.app" target="_blank" rel="noopener">tiny-potion-shop.web.app</a> · 게임 실행: <a href="potion-crafter.html">potion-crafter.html</a> · 마크다운 문서: README.md
   </footer>
 
 </div>

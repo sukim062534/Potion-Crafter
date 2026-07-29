@@ -3,7 +3,8 @@
 마녀가 되어 60초 안에 손님의 주문을 최대한 많이 완성하는 **포션 제조 타이쿤 게임**입니다.
 별도의 빌드/설치 없이 **`potion-crafter.html` 파일 하나**로 동작하며, 웹 브라우저에서 바로 실행됩니다.
 
-> 버전 1.1 · 최종 업데이트 2026-07-29
+> 버전 1.2 · 최종 업데이트 2026-07-29
+> 🌐 라이브: **https://tiny-potion-shop.web.app** (Firebase Hosting 배포, 온라인 랭킹 동작)
 > 📄 브라우저로 보는 문서 페이지: **`docs.html`** (이 README와 동일 내용, 게임 테마로 스타일링)
 
 ---
@@ -171,7 +172,10 @@ service cloud.firestore {
 9. 랭킹 규칙 정교화 — 다시 시작은 점수 갱신, 시작 화면 중복 닉네임은 새 등록
 10. Firebase(Firestore) 온라인 랭킹 연동(CDN) — 미설정 시 로컬 랭킹으로 자동 폴백
 11. 반응형 모바일 개편 — ≤560px 전체화면 세로형 레이아웃 + 하단 큼직한 터치버튼,
-    여러 폰 해상도에서 스크롤·겹침 없음 검증 (firebaseConfig는 빈 칸으로 유지)
+    여러 폰 해상도에서 스크롤·겹침 없음 검증
+12. 실제 Firebase 계정(`tiny-potion-shop`) 연동 — 저장/조회 실동작 검증
+13. Firebase Hosting 배포(`tiny-potion-shop.web.app`) — 첫 배포 시 `.git` 노출 발견 → ignore 강화 후 재배포로 차단
+14. Firestore 보안 규칙 배포·적용 — 테스트 모드 해제, `leaderboard`만 허용·형식 검증·삭제/타 컬렉션 차단
 
 ---
 
