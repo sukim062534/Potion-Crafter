@@ -316,30 +316,71 @@
   /* smoke & burst particles */
   .particle{position:absolute;pointer-events:none;will-change:transform,opacity;}
 
-  @media (max-width:420px){
-    .stage{padding:14px 12px 18px;}
-    .hud-val{font-size:22px;}
-    .cauldron-wrap{height:186px;}
-    .ing{font-size:13px;padding:11px 10px;}
+  /* ===================================================================
+     📱 모바일: 화면을 꽉 채우는 세로형 게임 레이아웃
+       - 카드 여백 제거하고 전체화면 사용
+       - 솥 영역이 남는 세로 공간을 흡수 → 위아래 빈 공간 없음
+       - 재료 버튼은 하단(엄지 영역)에 큼직하게 고정
+     =================================================================== */
+  @media (max-width:560px){
+    body{padding:0;align-items:stretch;justify-content:stretch;}
+    .stage{
+      width:100%;max-width:none;height:100dvh;min-height:100dvh;
+      border:none;border-radius:0;box-shadow:none;
+      display:flex;flex-direction:column;
+      padding:calc(10px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom));
+    }
+    .hud{margin-bottom:10px;}
+    .hud-val{font-size:24px;}
+    .timebar{margin-bottom:12px;}
+    .ticket{margin-bottom:0;}
+    .r-step{min-width:60px;}
+    .r-step .ic{font-size:26px;}
+
+    /* 솥: 남는 세로 공간을 흡수해 중앙 배치 */
+    .cauldron-wrap{flex:1 1 auto;height:auto;min-height:150px;align-items:center;}
+
+    /* 재료 버튼: 하단 고정 + 큼직한 터치 타깃 */
+    .shelf{margin-top:auto;gap:12px;grid-template-columns:1fr 1fr;}
+    .ing{
+      min-height:66px;padding:10px 16px;font-size:15px;border-radius:18px;
+      box-shadow:0 6px 0 rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.06);
+    }
+    .ing .emoji{font-size:30px;}
+    .ing .nm{font-size:15px;}
+    .ing .key{font-size:11px;top:6px;right:10px;}
+    .ing:active,.ing.press{transform:translateY(4px);box-shadow:0 2px 0 rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.06);}
+    /* 컴팩트(재료 6종)일 때도 충분히 크게 */
+    .shelf.compact .ing{min-height:60px;font-size:14px;padding:9px 12px;}
+    .shelf.compact .ing .emoji{font-size:27px;}
   }
-  /* 세로가 짧은 폰에서도 스크롤 없이 들어가도록 압축 */
-  @media (max-height:720px){
-    .stage{padding:12px 12px 14px;}
-    .hud{margin-bottom:8px;}
-    .timebar{margin-bottom:10px;}
-    .cauldron-wrap{height:168px;}
-    .cauldron{transform:scale(.9);transform-origin:bottom center;}
-    .ticket{padding:9px 10px 11px;margin-bottom:6px;}
-    .shelf{gap:8px;}
-    .ing{padding:9px 10px;}
-    /* 시작/종료 화면도 함께 압축 */
-    .screen{gap:9px;padding:16px 18px;}
-    .screen .big-emoji{font-size:42px;}
-    .screen h1{font-size:25px;}
+
+  /* 아주 좁은 구형폰 */
+  @media (max-width:340px){
+    .hud-label{font-size:10px;}
+    .ing{min-height:58px;font-size:13px;padding:8px 12px;}
+    .ing .emoji{font-size:26px;}
+    .ing .nm{font-size:13px;}
+    .r-step{min-width:50px;padding:5px 6px;}
+    .r-step .ic{font-size:22px;}
   }
-  @media (max-height:620px){
-    .cauldron-wrap{height:140px;}
-    .cauldron{transform:scale(.76);}
+
+  /* 세로가 짧은 화면(작은 폰·가로 모드): 솥·버튼 압축해 스크롤 방지 */
+  @media (max-height:680px){
+    .cauldron{transform:scale(.84);transform-origin:center;}
+    .cauldron-wrap{min-height:112px;}
+    .ing{min-height:56px;}
+    .shelf{gap:9px;}
+    .hud{margin-bottom:7px;}
+    .timebar{margin-bottom:9px;}
+    .screen{gap:9px;}
+    .screen .big-emoji{font-size:40px;}
+    .screen h1{font-size:24px;}
+  }
+  @media (max-height:580px){
+    .cauldron{transform:scale(.68);}
+    .cauldron-wrap{min-height:84px;}
+    .ing{min-height:50px;}
   }
   @media (prefers-reduced-motion:reduce){
     *{animation-duration:.001ms !important;animation-iteration-count:1 !important;}
