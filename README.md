@@ -56,8 +56,70 @@
 - **시작 화면**에서 이미 존재하는 닉네임(중복 아이디)으로 새로 시작하면
   **별도 항목으로 새로 등록**됩니다.
 
-> ⚠️ 리더보드는 브라우저 `localStorage` 기반이라 **기기·브라우저마다 따로** 저장되는 로컬 랭킹입니다.
-> 여러 기기가 공유하는 온라인 랭킹은 별도 서버가 필요합니다.
+> ⚠️ Firebase를 설정하지 않으면 리더보드는 브라우저 `localStorage` 기반이라
+> **기기·브라우저마다 따로** 저장되는 로컬 랭킹으로 동작합니다.
+> 아래 **Firebase 연동**을 설정하면 여러 기기가 공유하는 **온라인 랭킹**으로 전환됩니다.
+
+---
+
+## 🔥 온라인 랭킹 (Firebase Firestore, 선택)
+
+프론트엔드에서 CDN만으로 바로 붙는 방식이라 별도 백엔드 서버가 필요 없습니다.
+**설정하지 않으면 자동으로 로컬(localStorage) 랭킹으로 동작**하므로, 원할 때만 켜면 됩니다.
+
+### 설정 방법
+
+1. [Firebase 콘솔](https://console.firebase.google.com)에서 프로젝트 생성
+2. **빌드 › Firestore Database › 데이터베이스 만들기** → 위치 선택 → **테스트 모드로 시작**
+3. **프로젝트 설정(⚙️) › 일반 › 내 앱**에서 `</>` **웹 앱 추가**
+4. 표시되는 `firebaseConfig` 값을 복사
+5. `potion-crafter.html` 상단의 **`<script type="module">` 안 `firebaseConfig` 빈 칸**에 붙여넣기
+
+```js
+const firebaseConfig = {
+  apiKey:            "AIzaSy...",              // ← 붙여넣기
+  authDomain:        "my-potion-game.firebaseapp.com",
+  projectId:         "my-potion-game",
+  storageBucket:     "my-potion-game.appspot.com",
+  messagingSenderId: "1234567890",
+  appId:             "1:1234567890:web:abcdef",
+};
+```
+
+6. 저장 후 브라우저 새로고침 → 게임오버 시 **🌐 온라인 랭킹**으로 표시되면 성공
+   (콘솔에 `[Potion] Firebase 온라인 랭킹이 연결되었습니다.` 로그가 찍힙니다)
+
+### 저장 구조
+
+- 컬렉션: **`leaderboard`**, 문서 필드: `{ name, score, createdAt/updatedAt }`
+- **다시 시작** → 같은 문서의 `score`만 갱신(최고점 유지), **시작 화면 새 시작** → 새 문서 등록
+  (로컬 랭킹과 동일한 규칙)
+
+### 보안 규칙 (공개 배포 시 권장)
+
+테스트 모드는 30일 후 잠깁니다. 공개한다면 `leaderboard`만 열고 값 검증을 거는 규칙을 권장합니다:
+
+```
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /leaderboard/{doc} {
+      allow read: if true;
+      allow create, update: if
+        request.resource.data.name is string &&
+        request.resource.data.name.size() <= 10 &&
+        request.resource.data.score is int &&
+        request.resource.data.score >= -100000 &&
+        request.resource.data.score <= 1000000;
+      allow delete: if false;
+    }
+  }
+}
+```
+
+> 참고: 클라이언트 전용 랭킹이라 점수 위·변조를 100% 막을 수는 없습니다.
+> 엄격한 검증이 필요하면 Cloud Functions 등 서버 검증을 추가하세요.
+> 로컬 파일(`file://`)에서도 Firestore는 동작하지만, 배포 시엔 Firebase Hosting 등 `https` 호스팅을 권장합니다.
 
 ---
 
@@ -101,11 +163,14 @@
 7. 시작 화면 문구 정리
 8. 헤드리스 브라우저로 전 기능 자동 검증 + 시작 화면 레이아웃 버그 수정
 9. 랭킹 규칙 정교화 — 다시 시작은 점수 갱신, 시작 화면 중복 닉네임은 새 등록
+10. Firebase(Firestore) 온라인 랭킹 연동(CDN) — 미설정 시 로컬 랭킹으로 자동 폴백
 
 ---
 
 ## 🛠️ 기술
 
 - 순수 HTML/CSS/JavaScript (프레임워크·빌드 도구 없음)
-- 저장소: 브라우저 `localStorage`
-- 외부 의존성: Google Fonts (Jua / Gaegu / Gowun Dodum) — 오프라인 시 시스템 폰트로 대체
+- 저장소: 브라우저 `localStorage` (기본) · Firebase Firestore (설정 시 온라인 랭킹)
+- 외부 의존성(모두 CDN, 선택적):
+  - Google Fonts (Jua / Gaegu / Gowun Dodum) — 오프라인 시 시스템 폰트로 대체
+  - Firebase SDK 10.x (`firebase-app` / `firebase-firestore`) — `firebaseConfig` 채웠을 때만 로드

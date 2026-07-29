@@ -14,6 +14,8 @@
   │  - localStorage 리더보드 TOP 5                                │
   │      · 다시 시작 → 같은 항목 점수만 갱신(최고점 유지)          │
   │      · 시작 화면 중복 닉네임 → 새 항목으로 등록                │
+  │  - Firebase(Firestore) 온라인 랭킹 연동(CDN, 선택)            │
+  │      · firebaseConfig 비우면 로컬 랭킹으로 자동 폴백           │
   │  - 모바일 대응(dvh, safe-area, 터치, 짧은 화면 압축)          │
   │  자세한 설명은 같은 폴더의 README.md 참고                     │
   └─────────────────────────────────────────────────────────────┘
@@ -279,7 +281,8 @@
   /* 리더보드 */
   .board{width:100%;max-width:320px;background:rgba(14,8,32,.5);border:1px solid var(--stroke);
     border-radius:16px;padding:12px 14px;}
-  .board-title{font-family:'Jua',sans-serif;font-size:15px;color:var(--amber-soft);margin-bottom:8px;letter-spacing:.02em;}
+  .board-title{font-family:'Jua',sans-serif;font-size:15px;color:var(--amber-soft);margin-bottom:2px;letter-spacing:.02em;}
+  .board-sub{font-size:11px;color:var(--muted);margin-bottom:8px;min-height:14px;}
   .board-list{list-style:none;display:flex;flex-direction:column;gap:5px;}
   .board-list li{display:flex;align-items:center;gap:10px;font-size:14px;padding:6px 8px;border-radius:10px;
     background:rgba(44,26,85,.35);}
@@ -427,6 +430,7 @@
 
     <div class="board">
       <div class="board-title">🏆 명예의 전당 TOP 5</div>
+      <div class="board-sub" id="boardStatus"></div>
       <ol class="board-list" id="boardList"></ol>
     </div>
 
@@ -434,6 +438,91 @@
   </div>
 
 </main>
+
+<!-- ============================================================================
+     🔥 Firebase 온라인 랭킹 연동 (선택 사항)
+     ─────────────────────────────────────────────────────────────────────────
+     ▸ 아래 firebaseConfig 빈 칸에 본인 계정 값만 채우면 온라인 랭킹이 켜집니다.
+       비워두면 자동으로 이 기기(localStorage) 랭킹으로만 동작합니다.
+
+     ▸ 설정 방법
+       1) https://console.firebase.google.com 에서 프로젝트 생성
+       2) 좌측 '빌드 > Firestore Database' → '데이터베이스 만들기'
+          → 위치 선택 후 '테스트 모드로 시작' (30일간 읽기/쓰기 허용)
+       3) 프로젝트 설정(⚙️) > 일반 > '내 앱'에서 </> 웹 앱 추가
+       4) 표시되는 firebaseConfig 값을 아래에 그대로 붙여넣기
+       5) 파일을 저장하고 브라우저에서 새로고침 → 게임오버 시 온라인 랭킹 표시
+
+     ▸ 서비스로 공개할 땐 Firestore 보안 규칙을 아래처럼 제한하는 걸 권장합니다
+       (leaderboard 컬렉션만, 필드/길이 검증). 자세한 예시는 README.md 참고.
+============================================================================ -->
+<script type="module">
+  // ┌──────────────────────────────────────────────────────────────┐
+  // │  여기에 본인 Firebase 프로젝트 정보를 붙여넣으세요 (빈 칸)     │
+  // └──────────────────────────────────────────────────────────────┘
+  const firebaseConfig = {
+    apiKey:            "",   // ← 예: "AIzaSyXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
+    authDomain:        "",   // ← 예: "my-potion-game.firebaseapp.com"
+    projectId:         "",   // ← 예: "my-potion-game"
+    storageBucket:     "",   // ← 예: "my-potion-game.appspot.com"
+    messagingSenderId: "",   // ← 예: "1234567890"
+    appId:             "",   // ← 예: "1:1234567890:web:abcdef123456"
+  };
+  // ────────────────────────────────────────────────────────────────
+  //  ⚠️ 아래 코드는 수정할 필요가 없습니다.
+  // ────────────────────────────────────────────────────────────────
+
+  const COLLECTION = 'leaderboard';               // Firestore 컬렉션 이름
+  const CONFIGURED = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);
+
+  if(!CONFIGURED){
+    window.PotionCloud = { isConfigured: false };
+    console.info('[Potion] Firebase 미설정 → 로컬(localStorage) 랭킹으로 동작합니다. ' +
+                 'firebaseConfig를 채우면 온라인 랭킹이 켜집니다.');
+  } else {
+    try{
+      const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
+      const { initializeApp } = await import(SDK + 'firebase-app.js');
+      const {
+        getFirestore, collection, addDoc, doc, setDoc,
+        getDocs, query, orderBy, limit, serverTimestamp
+      } = await import(SDK + 'firebase-firestore.js');
+
+      const app = initializeApp(firebaseConfig);
+      const db  = getFirestore(app);
+
+      window.PotionCloud = {
+        isConfigured: true,
+
+        // 점수 제출: docId가 있으면(=다시 시작) 같은 문서 갱신, 없으면 새 문서 등록
+        async submitScore(name, score, docId){
+          const safeName  = String(name || '이름없는 마녀').slice(0, 10);
+          const safeScore = Math.round(Number(score) || 0);
+          if(docId){
+            await setDoc(doc(db, COLLECTION, docId),
+              { name: safeName, score: safeScore, updatedAt: serverTimestamp() },
+              { merge: true });
+            return { id: docId };
+          }
+          const ref = await addDoc(collection(db, COLLECTION),
+            { name: safeName, score: safeScore, createdAt: serverTimestamp() });
+          return { id: ref.id };
+        },
+
+        // 상위 n명 조회 (점수 내림차순)
+        async topScores(n = 5){
+          const q = query(collection(db, COLLECTION), orderBy('score', 'desc'), limit(n));
+          const snap = await getDocs(q);
+          return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        },
+      };
+      console.info('[Potion] Firebase 온라인 랭킹이 연결되었습니다.');
+    } catch(err){
+      window.PotionCloud = { isConfigured: false };
+      console.warn('[Potion] Firebase 초기화 실패 → 로컬 랭킹으로 대체합니다:', err);
+    }
+  }
+</script>
 
 <script>
 /* ============================================================
@@ -479,7 +568,7 @@ const smokeLayer=el('smokeLayer'), fxLayer=el('fxLayer');
 const witch=el('witch'), cheerBubble=el('cheerBubble'), popScore=el('popScore');
 const shelf=el('shelf'), lockVeil=el('lockVeil'), lockTxt=el('lockTxt'), toast=el('toast');
 const startScreen=el('startScreen'), overScreen=el('overScreen');
-const nickInput=el('nickInput'), nickWarn=el('nickWarn'), boardList=el('boardList');
+const nickInput=el('nickInput'), nickWarn=el('nickWarn'), boardList=el('boardList'), boardStatus=el('boardStatus');
 
 /* ---- 리더보드(localStorage) ---- */
 const LB_KEY   = 'potionLeaderboard';
@@ -495,6 +584,8 @@ let lastTs = 0;
    - 시작 화면에서 시작 → null (중복 아이디여도 새로 등록)
    - 게임오버 후 '다시 시작' → 유지 (같은 항목 점수만 업데이트) */
 let currentEntryId = null;
+/* Firebase(온라인) 랭킹에서 현재 플레이어가 차지한 문서 id. 로컬 currentEntryId와 같은 규칙. */
+let currentCloudDocId = null;
 
 function freshState(){
   return {
@@ -906,8 +997,9 @@ function recordScore(name, score, entryId){
   try{ localStorage.setItem(NAME_KEY, name); }catch(e){}
   return entry;
 }
-function renderBoard(highlight){
-  const top = loadBoard().slice(0, 5);             // TOP 5만 표시
+/* 공통 렌더러: items = [{name, score, ...}], isMine(e,i) → 강조 여부 */
+function paintBoard(items, isMine){
+  const top = (items || []).slice(0, 5);           // TOP 5만 표시
   boardList.innerHTML = '';
   if(top.length === 0){
     const li = document.createElement('li');
@@ -920,22 +1012,32 @@ function renderBoard(highlight){
   let marked = false;
   top.forEach((e, i)=>{
     const li = document.createElement('li');
-    // 방금 기록한 항목 강조 (동점자가 있어도 정확히 그 항목만)
-    if(!marked && highlight && e.at===highlight.at && e.name===highlight.name && e.score===highlight.score){
-      li.classList.add('me'); marked = true;
-    }
+    if(!marked && isMine && isMine(e, i)){ li.classList.add('me'); marked = true; }
     const rank = document.createElement('span');
     rank.className = 'rank ' + (medal[i] || '');
     rank.textContent = i + 1;
     const nm = document.createElement('span');
     nm.className = 'nm';
-    nm.textContent = e.name;                        // textContent → 닉네임 안전 처리
+    nm.textContent = e.name || '이름없는 마녀';       // textContent → 닉네임 안전 처리
     const sc = document.createElement('span');
     sc.className = 'sc';
-    sc.textContent = e.score.toLocaleString();
+    sc.textContent = Number(e.score || 0).toLocaleString();
     li.append(rank, nm, sc);
     boardList.appendChild(li);
   });
+}
+
+/* 로컬(localStorage) 리더보드 렌더 */
+function renderBoard(highlight){
+  boardStatus.textContent = '💾 이 기기에만 저장된 기록';
+  paintBoard(loadBoard(), (e)=>
+    highlight && e.at===highlight.at && e.name===highlight.name && e.score===highlight.score);
+}
+
+/* 온라인(Firebase) 리더보드 렌더 — 내 닉네임 행 강조 */
+function renderCloudBoard(items){
+  boardStatus.textContent = '🌐 온라인 랭킹';
+  paintBoard(items, (e)=> e.name === state.nickname);
 }
 
 function gameOver(reason){
@@ -949,7 +1051,20 @@ function gameOver(reason){
   //  · '다시 시작' 후 → 같은 항목 점수만 갱신
   const entry = recordScore(state.nickname, state.score, currentEntryId);
   currentEntryId = entry.at;
-  renderBoard(entry);
+  renderBoard(entry);   // 우선 로컬 기록을 즉시 표시
+
+  // Firebase가 설정돼 있으면 온라인 랭킹에도 기록 후 TOP 5 갱신(설정 없으면 로컬 유지)
+  if(window.PotionCloud && PotionCloud.isConfigured){
+    boardStatus.textContent = '🌐 온라인 랭킹 불러오는 중…';
+    // entry.score = 자신의 최고 점수(로컬 기준). 다시 시작이면 같은 문서 갱신.
+    PotionCloud.submitScore(state.nickname, entry.score, currentCloudDocId)
+      .then(res => { currentCloudDocId = res.id; return PotionCloud.topScores(5); })
+      .then(top => renderCloudBoard(top))
+      .catch(err => {
+        console.warn('[Potion] 온라인 랭킹 실패 — 로컬 기록으로 표시:', err);
+        renderBoard(entry);
+      });
+  }
 
   el('finalScore').textContent = state.score.toLocaleString();
   el('finalLine').textContent = `완성한 물약 ${state.potions}개 · 최고 콤보 ×${state.bestCombo}`;
@@ -1008,7 +1123,8 @@ function tryStart(){
     return;
   }
   nickWarn.classList.remove('on');
-  currentEntryId = null;   // 시작 화면에서 시작 → 랭킹에 새로 등록(중복 닉네임 허용)
+  currentEntryId = null;      // 시작 화면에서 시작 → 랭킹에 새로 등록(중복 닉네임 허용)
+  currentCloudDocId = null;   // 온라인 랭킹도 동일하게 새 문서로 등록
   startGame(name);
 }
 
