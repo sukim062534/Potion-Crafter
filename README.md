@@ -176,6 +176,7 @@ service cloud.firestore {
 12. 실제 Firebase 계정(`tiny-potion-shop`) 연동 — 저장/조회 실동작 검증
 13. Firebase Hosting 배포(`tiny-potion-shop.web.app`) — 첫 배포 시 `.git` 노출 발견 → ignore 강화 후 재배포로 차단
 14. Firestore 보안 규칙 배포·적용 — 테스트 모드 해제, `leaderboard`만 허용·형식 검증·삭제/타 컬렉션 차단
+15. 재료 이름 변경(파란 버섯 → 빨간 버섯) 후 재배포
 
 ---
 
