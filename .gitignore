@@ -9,3 +9,7 @@ Desktop.ini
 # 임시 파일
 *.tmp
 *.log
+
+# Firebase 배포 캐시
+.firebase/
+firebase-debug.log
