@@ -1,0 +1,11 @@
+# 로컬 에이전트/에디터 설정
+.claude/
+
+# OS 부산물
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# 임시 파일
+*.tmp
+*.log

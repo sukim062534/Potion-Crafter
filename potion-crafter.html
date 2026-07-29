@@ -1,0 +1,1046 @@
+<!DOCTYPE html>
+<!--
+  ┌─────────────────────────────────────────────────────────────┐
+  │  마녀의 물약 상점 (Potion Crafter)                            │
+  │  단일 HTML 파일 · 마녀 포션 제조 타이쿤 게임                  │
+  │  버전 1.0 · 최종 업데이트 2026-07-29                          │
+  ├─────────────────────────────────────────────────────────────┤
+  │  변경 이력                                                    │
+  │  - 60초 타임어택 코어 루프(주문 → 순서대로 재료 투입)         │
+  │  - 난이도 시간에 따라 연속 상승(레시피 길이/속도/까다로운 손님)│
+  │  - 재료 최대 6종(4종 시작, 15초마다 1종 해금: 🐸 → 💎)        │
+  │  - 오답 -200 / 시간초과 -100, 점수 음수 시 '파산' 게임오버    │
+  │  - 시작 화면 닉네임 입력 + 빈 값 검증                         │
+  │  - localStorage 리더보드 TOP 5                                │
+  │      · 다시 시작 → 같은 항목 점수만 갱신(최고점 유지)          │
+  │      · 시작 화면 중복 닉네임 → 새 항목으로 등록                │
+  │  - 모바일 대응(dvh, safe-area, 터치, 짧은 화면 압축)          │
+  │  자세한 설명은 같은 폴더의 README.md 참고                     │
+  └─────────────────────────────────────────────────────────────┘
+-->
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0e0820">
+<title>마녀의 물약 상점</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Gaegu:wght@400;700&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg-deep:#0e0820;
+    --bg-mid:#1a1038;
+    --panel:#231447;
+    --panel-2:#2c1a55;
+    --amber:#ffc861;
+    --amber-soft:#ffde9e;
+    --purple:#b18bff;
+    --purple-deep:#7a4dd6;
+    --green:#7dffbc;
+    --danger:#ff5d7e;
+    --ink:#efe6ff;
+    --muted:#a894d6;
+    --rose:#ff5d73;
+    --mush:#59b6ff;
+    --bat:#c08bff;
+    --eye:#ffd451;
+    --stroke:rgba(177,139,255,.22);
+  }
+
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;touch-action:manipulation;}
+  html,body{height:100%;-webkit-text-size-adjust:100%;}
+  body{
+    font-family:'Gowun Dodum',system-ui,sans-serif;
+    color:var(--ink);
+    background:
+      radial-gradient(1100px 620px at 50% 118%, rgba(255,200,97,.16), transparent 60%),
+      radial-gradient(900px 600px at 50% -10%, rgba(122,77,214,.30), transparent 62%),
+      linear-gradient(180deg,#140a2c 0%, var(--bg-deep) 55%, #0a0518 100%);
+    min-height:100dvh;
+    display:flex;align-items:center;justify-content:center;
+    overflow:hidden;
+    position:relative;
+    padding:calc(12px + env(safe-area-inset-top)) 14px calc(12px + env(safe-area-inset-bottom));
+    user-select:none;-webkit-user-select:none;
+  }
+  input{user-select:text;-webkit-user-select:text;}
+
+  /* floating dust motes in the attic air */
+  .motes{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden;}
+  .mote{position:absolute;bottom:-8px;width:4px;height:4px;border-radius:50%;
+    background:radial-gradient(circle,var(--amber-soft),transparent 70%);
+    opacity:0;animation:rise linear infinite;}
+  @keyframes rise{
+    0%{transform:translateY(0) translateX(0);opacity:0;}
+    12%{opacity:.7;}
+    90%{opacity:.4;}
+    100%{transform:translateY(-102vh) translateX(30px);opacity:0;}
+  }
+
+  .stage{
+    position:relative;z-index:1;
+    width:min(440px,100%);
+    background:linear-gradient(180deg, rgba(44,26,85,.55), rgba(20,12,44,.75));
+    border:1px solid var(--stroke);
+    border-radius:28px;
+    box-shadow:0 30px 80px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.05);
+    padding:18px 18px 22px;
+    backdrop-filter:blur(4px);
+  }
+
+  /* ---------- HUD ---------- */
+  .hud{
+    display:flex;justify-content:space-between;align-items:stretch;
+    gap:8px;margin-bottom:12px;
+  }
+  .hud-cell{
+    flex:1;text-align:center;
+    background:rgba(14,8,32,.5);
+    border:1px solid var(--stroke);
+    border-radius:16px;
+    padding:8px 4px 9px;
+    position:relative;overflow:hidden;
+  }
+  .hud-label{font-size:11px;letter-spacing:.14em;color:var(--muted);text-transform:uppercase;}
+  .hud-val{font-family:'Jua',sans-serif;font-size:26px;line-height:1.05;margin-top:2px;}
+  #timeCell .hud-val{color:var(--amber);}
+  #scoreCell .hud-val{color:var(--green);}
+  #comboCell .hud-val{color:var(--purple);}
+  .hud-cell.warn{animation:warnPulse .55s ease-in-out infinite;}
+  #timeCell.warn{border-color:var(--danger);}
+  #timeCell.warn .hud-val{color:var(--danger);}
+  @keyframes warnPulse{50%{background:rgba(255,93,126,.18);}}
+  .combo-flame{font-size:13px;color:var(--amber);height:14px;opacity:0;transition:opacity .2s;}
+  .combo-flame.on{opacity:1;}
+
+  /* timer bar under HUD */
+  .timebar{height:6px;border-radius:6px;background:rgba(14,8,32,.6);overflow:hidden;margin-bottom:14px;}
+  .timebar > i{display:block;height:100%;width:100%;border-radius:6px;
+    background:linear-gradient(90deg,var(--amber),var(--amber-soft));
+    transition:width .1s linear;}
+  .timebar.warn > i{background:linear-gradient(90deg,var(--danger),#ff9db1);}
+
+  /* ---------- ORDER TICKET ---------- */
+  .ticket{
+    position:relative;
+    background:linear-gradient(180deg, rgba(255,222,158,.10), rgba(255,222,158,.03));
+    border:1px dashed rgba(255,200,97,.45);
+    border-radius:16px;
+    padding:12px 12px 14px;
+    margin-bottom:8px;
+    text-align:center;
+  }
+  .ticket .who{font-family:'Gaegu',cursive;font-weight:700;font-size:15px;color:var(--amber-soft);margin-bottom:8px;}
+  .ticket .who .picky{color:var(--danger);}
+  .recipe{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;}
+  .r-step{
+    display:flex;flex-direction:column;align-items:center;gap:2px;
+    padding:6px 8px;border-radius:12px;min-width:56px;
+    background:rgba(14,8,32,.5);border:1px solid var(--stroke);
+    transition:transform .18s, box-shadow .18s, opacity .18s;
+  }
+  .r-step .ic{font-size:24px;line-height:1;filter:drop-shadow(0 0 6px currentColor);}
+  .r-step .nm{font-size:10px;color:var(--muted);}
+  .r-step.done{opacity:.45;transform:scale(.9);}
+  .r-step.done .nm{color:var(--green);}
+  .r-step.active{border-color:var(--amber);box-shadow:0 0 0 2px rgba(255,200,97,.35),0 0 18px rgba(255,200,97,.25);transform:translateY(-3px);}
+  .r-arrow{color:var(--muted);font-size:16px;font-family:'Jua',sans-serif;}
+  .order-timer{height:5px;border-radius:5px;background:rgba(14,8,32,.6);margin-top:10px;overflow:hidden;display:none;}
+  .order-timer.on{display:block;}
+  .order-timer > i{display:block;height:100%;width:100%;background:linear-gradient(90deg,var(--danger),var(--amber));transition:width .1s linear;}
+
+  /* ---------- CAULDRON ---------- */
+  .cauldron-wrap{position:relative;height:206px;display:flex;align-items:flex-end;justify-content:center;margin-bottom:6px;}
+  .smoke-layer,.fx-layer{position:absolute;inset:0;pointer-events:none;overflow:visible;z-index:5;}
+  .cauldron{position:relative;width:210px;height:170px;}
+  /* glow beneath */
+  .glow{position:absolute;left:50%;bottom:6px;width:220px;height:90px;transform:translateX(-50%);
+    background:radial-gradient(ellipse at center, rgba(255,200,97,.42), transparent 70%);
+    filter:blur(6px);z-index:0;animation:flicker 2.6s ease-in-out infinite;}
+  @keyframes flicker{0%,100%{opacity:.75;}45%{opacity:1;}70%{opacity:.65;}}
+  .pot{position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:190px;height:132px;z-index:2;
+    background:linear-gradient(180deg,#3b2568,#1c1038 78%);
+    border:2px solid rgba(177,139,255,.4);
+    border-radius:20px 20px 96px 96px/18px 18px 78px 78px;
+    box-shadow:inset 0 -22px 40px rgba(0,0,0,.55), inset 0 10px 26px rgba(177,139,255,.18), 0 14px 30px rgba(0,0,0,.5);
+  }
+  .rim{position:absolute;left:50%;top:0;transform:translateX(-50%);width:210px;height:34px;z-index:3;
+    background:linear-gradient(180deg,#4a2f80,#2b1a53);
+    border:2px solid rgba(177,139,255,.5);border-radius:60px;
+    box-shadow:inset 0 4px 10px rgba(255,255,255,.08), 0 4px 10px rgba(0,0,0,.4);}
+  .brew{position:absolute;left:50%;top:12px;transform:translateX(-50%);width:174px;height:26px;z-index:4;
+    border-radius:50%;
+    background:radial-gradient(ellipse at 50% 40%, var(--purple), var(--purple-deep) 70%, #35236b);
+    box-shadow:0 0 24px rgba(177,139,255,.6), inset 0 -6px 12px rgba(0,0,0,.4);
+    transition:background .3s;}
+  .brew::after{content:"";position:absolute;inset:0;border-radius:50%;
+    background:radial-gradient(circle at 30% 30%, rgba(255,255,255,.35), transparent 45%);}
+  /* little legs */
+  .leg{position:absolute;bottom:-8px;width:20px;height:20px;background:#241546;border:2px solid rgba(177,139,255,.35);border-radius:0 0 8px 8px;z-index:1;}
+  .leg.l{left:26px;transform:rotate(8deg);} .leg.r{right:26px;transform:rotate(-8deg);}
+  .cauldron.shake{animation:shake .4s;}
+  @keyframes shake{0%,100%{transform:translateX(0);}20%{transform:translate(-8px,2px) rotate(-1.5deg);}40%{transform:translate(7px,-2px) rotate(1.5deg);}60%{transform:translate(-5px,1px);}80%{transform:translate(4px,0);}}
+
+  /* witch cheer */
+  .witch{position:absolute;top:-6px;right:2px;z-index:8;font-size:40px;opacity:0;transform:translateY(6px) scale(.7);transition:all .25s;filter:drop-shadow(0 4px 10px rgba(0,0,0,.5));}
+  .witch.cheer{opacity:1;transform:translateY(0) scale(1);animation:bob .5s ease-in-out 2;}
+  @keyframes bob{50%{transform:translateY(-8px) rotate(-6deg) scale(1.05);}}
+  .cheer-bubble{position:absolute;top:-30px;right:0;z-index:9;font-family:'Jua',sans-serif;font-size:20px;color:var(--amber-soft);
+    background:rgba(20,12,44,.9);border:1px solid var(--amber);border-radius:14px;padding:5px 12px;white-space:nowrap;
+    opacity:0;transform:translateY(8px) scale(.8);pointer-events:none;text-shadow:0 0 12px rgba(255,200,97,.6);}
+  .cheer-bubble.show{animation:pop 1.4s ease forwards;}
+  @keyframes pop{0%{opacity:0;transform:translateY(8px) scale(.7);}15%{opacity:1;transform:translateY(0) scale(1.1);}30%{transform:scale(1);}80%{opacity:1;}100%{opacity:0;transform:translateY(-18px) scale(1);}}
+
+  /* score popups */
+  .pop-score{position:absolute;left:50%;top:40px;transform:translateX(-50%);z-index:9;font-family:'Jua',sans-serif;font-size:24px;pointer-events:none;opacity:0;}
+  .pop-score.go{animation:floatUp 1s ease forwards;}
+  @keyframes floatUp{0%{opacity:0;transform:translate(-50%,10px) scale(.6);}25%{opacity:1;transform:translate(-50%,-6px) scale(1.1);}100%{opacity:0;transform:translate(-50%,-52px) scale(1);}}
+
+  /* ---------- INGREDIENT BUTTONS ---------- */
+  .shelf{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:6px;}
+  .ing{
+    position:relative;cursor:pointer;user-select:none;
+    display:flex;align-items:center;gap:10px;
+    padding:12px 12px;border-radius:16px;
+    background:linear-gradient(180deg, var(--panel-2), var(--panel));
+    border:1px solid var(--stroke);
+    color:var(--ink);font-family:'Jua',sans-serif;font-size:14px;
+    box-shadow:0 6px 0 rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.06);
+    transition:transform .07s, box-shadow .07s, filter .15s;
+    overflow:hidden;
+  }
+  .ing .emoji{font-size:26px;line-height:1;filter:drop-shadow(0 0 8px var(--c));}
+  .ing .nm{flex:1;text-align:left;line-height:1.15;}
+  .ing .key{position:absolute;top:5px;right:8px;font-size:10px;color:var(--muted);font-family:'Gowun Dodum',sans-serif;}
+  /* 재료가 많아지면 컴팩트하게 */
+  .shelf.compact{gap:8px;}
+  .shelf.compact .ing{padding:9px 10px;font-size:12px;border-radius:14px;}
+  .shelf.compact .ing .emoji{font-size:22px;}
+  /* 새로 해금된 재료 등장 */
+  .ing.reveal{animation:reveal .9s ease;}
+  @keyframes reveal{
+    0%{transform:scale(.4);opacity:0;box-shadow:0 0 0 4px var(--c),0 6px 0 rgba(0,0,0,.35);}
+    45%{transform:scale(1.08);opacity:1;box-shadow:0 0 0 3px var(--c),0 0 22px var(--c),0 6px 0 rgba(0,0,0,.35);}
+    100%{transform:scale(1);box-shadow:0 6px 0 rgba(0,0,0,.35);}
+  }
+  .ing::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--c);box-shadow:0 0 12px var(--c);}
+  .ing:hover{filter:brightness(1.12);}
+  .ing:active,.ing.press{transform:translateY(4px);box-shadow:0 2px 0 rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.06);}
+  .ing.correct{animation:okFlash .35s;}
+  @keyframes okFlash{0%{box-shadow:0 0 0 3px var(--green),0 6px 0 rgba(0,0,0,.35);}100%{box-shadow:0 6px 0 rgba(0,0,0,.35);}}
+  .ing.wrong{animation:noFlash .4s;}
+  @keyframes noFlash{0%,100%{box-shadow:0 6px 0 rgba(0,0,0,.35);}25%{box-shadow:0 0 0 3px var(--danger);transform:translateX(-4px);}75%{transform:translateX(4px);}}
+
+  /* lock overlay after a mistake */
+  .lock-veil{position:absolute;inset:0;z-index:20;border-radius:28px;background:rgba(255,93,126,.10);
+    display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:0;transition:opacity .12s;}
+  .lock-veil.on{opacity:1;pointer-events:all;}
+  .lock-veil .txt{font-family:'Jua',sans-serif;font-size:22px;color:var(--danger);text-shadow:0 0 18px rgba(255,93,126,.7);}
+
+  /* ---------- SCREENS ---------- */
+  .screen{position:absolute;inset:0;z-index:30;border-radius:28px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:14px;padding:24px 22px;text-align:center;overflow-y:auto;
+    background:linear-gradient(180deg, rgba(20,12,44,.94), rgba(10,5,24,.97));backdrop-filter:blur(6px);}
+  /* 내용이 패널보다 짧으면 세로 중앙, 길면 스크롤(양끝까지 도달 가능) */
+  .screen > *:first-child{margin-top:auto;}
+  .screen > *:last-child{margin-bottom:auto;}
+  .screen h1{font-family:'Jua',sans-serif;font-size:30px;line-height:1.25;}
+  .screen .sub{color:var(--muted);font-size:14px;line-height:1.7;max-width:300px;}
+  .screen .big-emoji{font-size:56px;filter:drop-shadow(0 6px 14px rgba(0,0,0,.5));animation:bob 2.4s ease-in-out infinite;}
+  .final-score{font-family:'Jua',sans-serif;font-size:46px;color:var(--green);text-shadow:0 0 24px rgba(125,255,188,.4);}
+  .final-line{color:var(--amber-soft);font-size:15px;}
+  .btn{font-family:'Jua',sans-serif;font-size:18px;color:#1a0f30;cursor:pointer;border:none;
+    padding:13px 30px;border-radius:16px;
+    background:linear-gradient(180deg,var(--amber-soft),var(--amber));
+    box-shadow:0 6px 0 #a9741f, 0 10px 22px rgba(255,200,97,.3);
+    transition:transform .07s, box-shadow .07s;}
+  .btn:active{transform:translateY(4px);box-shadow:0 2px 0 #a9741f;}
+  .hidden{display:none !important;}
+  .legend{display:flex;flex-wrap:wrap;gap:8px 14px;justify-content:center;font-size:13px;color:var(--muted);}
+  .legend b{color:var(--ink);}
+
+  /* 닉네임 입력 */
+  .nick-field{width:100%;max-width:300px;}
+  .nick-input{
+    width:100%;font-family:'Jua',sans-serif;font-size:17px;text-align:center;color:var(--ink);
+    background:rgba(14,8,32,.7);border:1.5px solid var(--stroke);border-radius:14px;
+    padding:13px 14px;outline:none;transition:border-color .15s, box-shadow .15s;
+  }
+  .nick-input::placeholder{color:var(--muted);font-family:'Gowun Dodum',sans-serif;font-size:15px;}
+  .nick-input:focus{border-color:var(--amber);box-shadow:0 0 0 3px rgba(255,200,97,.2);}
+  .nick-input.shake{animation:noShake .4s;}
+  @keyframes noShake{0%,100%{transform:translateX(0);}25%{transform:translateX(-6px);}75%{transform:translateX(6px);}}
+  .nick-warn{height:16px;margin-top:7px;font-size:13px;color:var(--danger);opacity:0;transition:opacity .15s;}
+  .nick-warn.on{opacity:1;}
+
+  /* 리더보드 */
+  .board{width:100%;max-width:320px;background:rgba(14,8,32,.5);border:1px solid var(--stroke);
+    border-radius:16px;padding:12px 14px;}
+  .board-title{font-family:'Jua',sans-serif;font-size:15px;color:var(--amber-soft);margin-bottom:8px;letter-spacing:.02em;}
+  .board-list{list-style:none;display:flex;flex-direction:column;gap:5px;}
+  .board-list li{display:flex;align-items:center;gap:10px;font-size:14px;padding:6px 8px;border-radius:10px;
+    background:rgba(44,26,85,.35);}
+  .board-list li .rank{font-family:'Jua',sans-serif;width:22px;text-align:center;color:var(--purple);flex:none;}
+  .board-list li .nm{flex:1;text-align:left;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .board-list li .sc{font-family:'Jua',sans-serif;color:var(--green);flex:none;}
+  .board-list li.me{background:rgba(255,200,97,.16);border:1px solid rgba(255,200,97,.4);}
+  .board-list li.me .nm{color:var(--amber-soft);}
+  .board-list li.me .sc{color:var(--amber);}
+  .board-list li .rank.gold{color:#ffd451;} .board-list li .rank.silver{color:#dfe6ff;} .board-list li .rank.bronze{color:#ffab6b;}
+  .board-empty{color:var(--muted);font-size:13px;text-align:center;padding:6px;}
+
+  /* 재료 해금 토스트 */
+  .toast{position:absolute;left:50%;top:96px;transform:translate(-50%,-12px);z-index:25;
+    display:flex;align-items:center;gap:8px;white-space:nowrap;
+    background:linear-gradient(180deg, rgba(44,26,85,.96), rgba(24,14,52,.96));
+    border:1px solid var(--amber);border-radius:14px;padding:9px 16px;
+    font-family:'Jua',sans-serif;font-size:14px;color:var(--amber-soft);
+    box-shadow:0 10px 30px rgba(0,0,0,.5), 0 0 22px rgba(255,200,97,.25);
+    opacity:0;pointer-events:none;}
+  .toast .t-ic{font-size:22px;line-height:1;}
+  .toast.show{animation:toastPop 2.2s ease forwards;}
+  @keyframes toastPop{
+    0%{opacity:0;transform:translate(-50%,-16px) scale(.8);}
+    12%{opacity:1;transform:translate(-50%,0) scale(1.05);}
+    20%{transform:translate(-50%,0) scale(1);}
+    82%{opacity:1;transform:translate(-50%,0) scale(1);}
+    100%{opacity:0;transform:translate(-50%,-16px) scale(1);}
+  }
+
+  /* smoke & burst particles */
+  .particle{position:absolute;pointer-events:none;will-change:transform,opacity;}
+
+  @media (max-width:420px){
+    .stage{padding:14px 12px 18px;}
+    .hud-val{font-size:22px;}
+    .cauldron-wrap{height:186px;}
+    .ing{font-size:13px;padding:11px 10px;}
+  }
+  /* 세로가 짧은 폰에서도 스크롤 없이 들어가도록 압축 */
+  @media (max-height:720px){
+    .stage{padding:12px 12px 14px;}
+    .hud{margin-bottom:8px;}
+    .timebar{margin-bottom:10px;}
+    .cauldron-wrap{height:168px;}
+    .cauldron{transform:scale(.9);transform-origin:bottom center;}
+    .ticket{padding:9px 10px 11px;margin-bottom:6px;}
+    .shelf{gap:8px;}
+    .ing{padding:9px 10px;}
+    /* 시작/종료 화면도 함께 압축 */
+    .screen{gap:9px;padding:16px 18px;}
+    .screen .big-emoji{font-size:42px;}
+    .screen h1{font-size:25px;}
+  }
+  @media (max-height:620px){
+    .cauldron-wrap{height:140px;}
+    .cauldron{transform:scale(.76);}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *{animation-duration:.001ms !important;animation-iteration-count:1 !important;}
+    .mote{display:none;}
+  }
+</style>
+</head>
+<body>
+<div class="motes" id="motes" aria-hidden="true"></div>
+
+<main class="stage" id="stage">
+
+  <!-- HUD -->
+  <div class="hud">
+    <div class="hud-cell" id="timeCell">
+      <div class="hud-label">남은 시간</div>
+      <div class="hud-val"><span id="timeVal">60</span><span style="font-size:14px">s</span></div>
+    </div>
+    <div class="hud-cell" id="scoreCell">
+      <div class="hud-label">점수</div>
+      <div class="hud-val" id="scoreVal">0</div>
+    </div>
+    <div class="hud-cell" id="comboCell">
+      <div class="hud-label">콤보</div>
+      <div class="hud-val">×<span id="comboVal">0</span></div>
+      <div class="combo-flame" id="comboFlame">🔥 연속 성공!</div>
+    </div>
+  </div>
+  <div class="timebar" id="timebar"><i id="timebarFill"></i></div>
+
+  <!-- ORDER TICKET -->
+  <div class="ticket">
+    <div class="who" id="who">손님의 주문서</div>
+    <div class="recipe" id="recipe"></div>
+    <div class="order-timer" id="orderTimer"><i id="orderTimerFill"></i></div>
+  </div>
+
+  <!-- CAULDRON -->
+  <div class="cauldron-wrap">
+    <div class="smoke-layer" id="smokeLayer"></div>
+    <div class="fx-layer" id="fxLayer"></div>
+    <div class="witch" id="witch">🧙‍♀️</div>
+    <div class="cheer-bubble" id="cheerBubble">훌륭해!</div>
+    <div class="pop-score" id="popScore"></div>
+    <div class="cauldron" id="cauldron">
+      <div class="glow"></div>
+      <div class="leg l"></div><div class="leg r"></div>
+      <div class="pot"></div>
+      <div class="rim"></div>
+      <div class="brew" id="brew"></div>
+    </div>
+  </div>
+
+  <!-- INGREDIENT SHELF (동적 생성) -->
+  <div class="shelf" id="shelf"></div>
+
+  <!-- 재료 해금 토스트 -->
+  <div class="toast" id="toast"></div>
+
+  <!-- lock veil (mistake penalty) -->
+  <div class="lock-veil" id="lockVeil"><div class="txt" id="lockTxt">펑! 💥</div></div>
+
+  <!-- START SCREEN -->
+  <div class="screen" id="startScreen">
+    <div class="big-emoji">🔮</div>
+    <h1>마녀의 물약 상점</h1>
+    <p class="sub">손님의 <b style="color:var(--amber-soft)">주문서 순서대로</b> 재료를 솥에 넣어 물약을 완성하세요.</p>
+    <p class="sub" style="color:var(--amber-soft)">⏳ 시간이 갈수록 레시피가 길고 빨라지며,<br><b>15초마다 새로운 재료가 하나씩 해금</b>됩니다.</p>
+    <div class="legend">
+      <span>🌹 <b>1</b></span><span>🍄 <b>2</b></span><span>🦇 <b>3</b></span><span>👁️ <b>4</b></span><span>+ 🐸💎</span>
+    </div>
+    <div class="nick-field">
+      <input id="nickInput" class="nick-input" type="text" maxlength="10"
+             placeholder="닉네임을 입력하세요" autocomplete="off" spellcheck="false"
+             enterkeyhint="go" aria-label="닉네임">
+      <div class="nick-warn" id="nickWarn">이름을 입력해주세요!</div>
+    </div>
+    <button class="btn" id="startBtn">조제 시작 ✨</button>
+  </div>
+
+  <!-- GAME OVER SCREEN -->
+  <div class="screen hidden" id="overScreen">
+    <div class="big-emoji" id="overEmoji">🌙</div>
+    <h1 id="overTitle">영업 종료!</h1>
+    <div class="final-score"><span id="finalScore">0</span></div>
+    <div class="final-line" id="finalLine">완성한 물약 0개 · 최고 콤보 ×0</div>
+    <p class="sub" id="overRank">오늘도 수고했어요, 마녀님.</p>
+
+    <div class="board">
+      <div class="board-title">🏆 명예의 전당 TOP 5</div>
+      <ol class="board-list" id="boardList"></ol>
+    </div>
+
+    <button class="btn" id="restartBtn">다시 시작 🔄</button>
+  </div>
+
+</main>
+
+<script>
+/* ============================================================
+   마녀의 물약 상점 · 심야 조제
+   단일 파일 타이쿤 게임 로직
+   ============================================================ */
+
+/* ---- 재료 풀(POOL) ----
+   앞 4종으로 시작하고, 15초마다 뒤에서 한 종류씩 해금된다. */
+const POOL = [
+  { key:'rose',     name:'빨간 장미 잎', emoji:'🌹',  color:'#ff5d73' },
+  { key:'mushroom', name:'파란 버섯',   emoji:'🍄',  color:'#59b6ff' },
+  { key:'bat',      name:'박쥐 날개',   emoji:'🦇',  color:'#c08bff' },
+  { key:'eye',      name:'빛나는 눈알', emoji:'👁️', color:'#ffd451' },
+  { key:'frog',     name:'청개구리 다리', emoji:'🐸', color:'#7dffb0' },  // 15초 해금
+  { key:'crystal',  name:'마녀의 수정', emoji:'💎',  color:'#59e6ff' },  // 30초 해금
+];  // 최대 6종 (시작 4종 + 15초마다 1종, 30초 이후 고정)
+const INGREDIENTS = Object.fromEntries(POOL.map(p=>[p.key, p]));
+
+const BASE_TYPES = 4;      // 시작 재료 종류
+const UNLOCK_EVERY = 15;   // 초마다 한 종류씩 해금
+
+/* 경과 시간에 해금돼야 할 재료 종류 수 */
+function unlockedCount(elapsed){
+  return Math.min(POOL.length, BASE_TYPES + Math.floor(elapsed / UNLOCK_EVERY));
+}
+/* 현재 사용 가능한 재료 key 목록 */
+function activeKeys(){ return POOL.slice(0, state.activeCount).map(p=>p.key); }
+
+/* ---- 손님 이름 (분위기용) ---- */
+const CUSTOMERS = ['수줍은 견습생','떠돌이 연금술사','달빛 고양이','늙은 점술가','장난꾸러기 임프','은둔한 약초상'];
+const PICKY_CUSTOMERS = ['성급한 백작부인','까다로운 대마법사','시간에 쫓기는 사신','폭풍우 속 뱃사공'];
+
+/* ---- DOM 참조 ---- */
+const el = (id)=>document.getElementById(id);
+const timeVal=el('timeVal'), scoreVal=el('scoreVal'), comboVal=el('comboVal');
+const timeCell=el('timeCell'), timebar=el('timebar'), timebarFill=el('timebarFill');
+const comboFlame=el('comboFlame');
+const whoEl=el('who'), recipeEl=el('recipe');
+const orderTimer=el('orderTimer'), orderTimerFill=el('orderTimerFill');
+const cauldron=el('cauldron'), brew=el('brew');
+const smokeLayer=el('smokeLayer'), fxLayer=el('fxLayer');
+const witch=el('witch'), cheerBubble=el('cheerBubble'), popScore=el('popScore');
+const shelf=el('shelf'), lockVeil=el('lockVeil'), lockTxt=el('lockTxt'), toast=el('toast');
+const startScreen=el('startScreen'), overScreen=el('overScreen');
+const nickInput=el('nickInput'), nickWarn=el('nickWarn'), boardList=el('boardList');
+
+/* ---- 리더보드(localStorage) ---- */
+const LB_KEY   = 'potionLeaderboard';
+const NAME_KEY = 'potionLastName';
+
+/* ---- 게임 상태 ---- */
+const TOTAL_TIME = 60;   // 초
+let state = null;
+let loopId = null;
+let lastTs = 0;
+/* 현재 플레이어가 랭킹에 차지한 항목의 식별자(생성 시각).
+   null이면 "새 등록", 값이 있으면 그 항목의 점수만 갱신한다.
+   - 시작 화면에서 시작 → null (중복 아이디여도 새로 등록)
+   - 게임오버 후 '다시 시작' → 유지 (같은 항목 점수만 업데이트) */
+let currentEntryId = null;
+
+function freshState(){
+  return {
+    running:false,
+    nickname:'',
+    timeLeft: TOTAL_TIME,
+    score:0,
+    combo:0,
+    bestCombo:0,
+    potions:0,
+    activeCount: BASE_TYPES,  // 현재 해금된 재료 종류 수
+    recipe:[],       // ['rose','bat',...]
+    step:0,          // 다음에 넣어야 할 인덱스
+    locked:false,    // 페널티 잠금
+    lockUntil:0,     // 잠금 해제 시각(ms)
+    picky:false,
+    orderLimit:0,    // 이 주문의 제한시간(초). 0이면 개별제한 없음
+    orderLeft:0,     // 남은 개별시간(초)
+  };
+}
+
+/* ---- 난이도 판정 (경과 시간에 따라 연속적으로 상승) ----
+   시간이 갈수록: 레시피가 길어지고, 까다로운 손님이 잦아지고, 제한시간이 짧아진다. */
+function difficultyFor(elapsed){
+  const len         = Math.min(5, 2 + Math.floor(elapsed / 18)); // 2 → 5단계
+  const pickyChance = Math.min(0.75, elapsed / 80);              // 0 → 0.75
+  const perStep     = Math.max(1.1, 2.2 - elapsed * 0.018);      // 재료 1개당 허용시간 2.2s → 1.1s
+  return { len, pickyChance, perStep };
+}
+
+/* ---- 새 레시피 생성 ---- */
+function newRecipe(){
+  const elapsed = TOTAL_TIME - state.timeLeft;
+  const diff = difficultyFor(elapsed);
+  const pool = activeKeys();
+
+  // 재료 시퀀스: 현재 해금된 재료 중에서, 되도록 연속 중복 없이
+  const seq = [];
+  for(let i=0;i<diff.len;i++){
+    let k;
+    do { k = pool[(Math.random()*pool.length)|0]; }
+    while(i>0 && k===seq[i-1] && Math.random()<0.8);
+    seq.push(k);
+  }
+  state.recipe = seq;
+  state.step = 0;
+  state.picky = Math.random() < diff.pickyChance;
+  state.orderLimit = state.picky ? diff.len * diff.perStep : 0;
+  state.orderLeft = state.orderLimit;
+
+  renderRecipe();
+}
+
+/* ---- 레시피 렌더 ---- */
+function renderRecipe(){
+  // 손님 이름
+  if(state.picky){
+    const nm = PICKY_CUSTOMERS[(Math.random()*PICKY_CUSTOMERS.length)|0];
+    whoEl.innerHTML = `⏳ <span class="picky">${nm}</span> · 서둘러!`;
+  } else {
+    const nm = CUSTOMERS[(Math.random()*CUSTOMERS.length)|0];
+    whoEl.textContent = `${nm}의 주문`;
+  }
+
+  // 재료 단계
+  recipeEl.innerHTML = '';
+  state.recipe.forEach((k, i)=>{
+    if(i>0){
+      const a = document.createElement('span');
+      a.className='r-arrow'; a.textContent='➜';
+      recipeEl.appendChild(a);
+    }
+    const ing = INGREDIENTS[k];
+    const d = document.createElement('div');
+    d.className = 'r-step' + (i<state.step?' done':'') + (i===state.step?' active':'');
+    d.style.color = ing.color;
+    d.innerHTML = `<span class="ic">${ing.emoji}</span><span class="nm">${i<state.step?'완료':ing.name}</span>`;
+    recipeEl.appendChild(d);
+  });
+
+  // 개별 주문 타이머 바
+  if(state.orderLimit>0){
+    orderTimer.classList.add('on');
+    orderTimerFill.style.width = '100%';
+  } else {
+    orderTimer.classList.remove('on');
+  }
+}
+
+/* ---- 재료 클릭 처리 ---- */
+function addIngredient(key, btn){
+  if(!state.running || state.locked) return;
+
+  const expected = state.recipe[state.step];
+  if(key === expected){
+    // 정답 — 솥에 투하 애니메이션
+    if(btn) flashBtn(btn,'correct');
+    dropIntoPot(key);
+    tintBrew(INGREDIENTS[key].color);
+    state.step++;
+    renderRecipe();
+    if(state.step >= state.recipe.length){
+      completePotion();
+    }
+  } else {
+    // 오답 — 펑!
+    if(btn) flashBtn(btn,'wrong');
+    failOrder(false);
+  }
+}
+
+function flashBtn(btn, cls){
+  btn.classList.remove('correct','wrong');
+  void btn.offsetWidth;
+  btn.classList.add(cls);
+  setTimeout(()=>btn.classList.remove(cls), 420);
+}
+
+/* ---- 물약 완성 ---- */
+function completePotion(){
+  const len = state.recipe.length;
+  state.combo++;
+  state.bestCombo = Math.max(state.bestCombo, state.combo);
+  state.potions++;
+
+  // 점수 = 기본 + 콤보 보너스 + 까다로운 손님 보너스
+  let gained = len*100 + state.combo*10;
+  if(state.picky) gained += 150;
+  state.score += gained;
+
+  spawnSmoke();
+  puffBrew();
+  popupScore('+'+gained, state.picky?'var(--amber)':'var(--green)');
+
+  // 콤보 마일스톤 → 마녀 환호 + 보너스
+  comboFlame.classList.toggle('on', state.combo>=2);
+  if(state.combo>0 && state.combo % 5 === 0){
+    const bonus = 200;
+    state.score += bonus;
+    witchCheer(bonus);
+  }
+
+  updateHUD();
+  newRecipe();
+}
+
+/* ---- 주문 실패 (오답 or 개별시간 초과) ---- */
+const WRONG_PENALTY   = 200;  // 순서 오답 시 감점
+const TIMEOUT_PENALTY = 100;  // 시간 초과 시 감점
+
+function failOrder(timeout){
+  state.combo = 0;
+  comboFlame.classList.remove('on');
+
+  // 순서 오답 -200점 / 시간 초과 -100점
+  const penalty = timeout ? TIMEOUT_PENALTY : WRONG_PENALTY;
+  state.score -= penalty;
+  popupScore('-'+penalty, 'var(--danger)');
+  updateHUD();
+
+  // 펑 이펙트
+  cauldron.classList.remove('shake'); void cauldron.offsetWidth;
+  cauldron.classList.add('shake');
+  burst();
+  tintBrew('#ff5d7e');
+  lockTxt.textContent = timeout ? '시간 초과! ⏰' : '펑! 💥';
+
+  // 점수가 음수로 내려가면 즉시 게임 종료(파산)
+  if(state.score < 0){
+    gameOver('bankrupt');
+    return;
+  }
+
+  // 1초 조작 페널티
+  state.locked = true;
+  state.lockUntil = performance.now() + 1000;
+  lockVeil.classList.add('on');
+
+  setTimeout(()=>{
+    state.locked = false;
+    lockVeil.classList.remove('on');
+    tintBrew('var(--purple)');
+    if(state.running) newRecipe();
+  }, 1000);
+}
+
+/* ---- HUD 갱신 ---- */
+function updateHUD(){
+  scoreVal.textContent = state.score;
+  comboVal.textContent = state.combo;
+  timeVal.textContent = Math.ceil(state.timeLeft);
+}
+
+/* ============================================================
+   재료 선반 (동적 생성 & 해금)
+   ============================================================ */
+function renderShelf(){
+  shelf.innerHTML = '';
+  activeKeys().forEach((k, i)=>{
+    const ing = INGREDIENTS[k];
+    const b = document.createElement('button');
+    b.className = 'ing';
+    b.dataset.key = k;
+    b.style.setProperty('--c', ing.color);
+    b.innerHTML =
+      `<span class="emoji">${ing.emoji}</span><span class="nm">${ing.name}</span><span class="key">${i+1}</span>`;
+    shelf.appendChild(b);
+  });
+  shelf.classList.toggle('compact', state.activeCount > 6);
+}
+
+/* 경과 시간에 맞춰 재료를 해금 */
+function checkUnlock(elapsed){
+  const target = unlockedCount(elapsed);
+  while(state.activeCount < target){
+    state.activeCount++;
+    const ing = POOL[state.activeCount - 1];
+    renderShelf();
+    // 방금 추가된(마지막) 버튼을 반짝이며 등장
+    const last = shelf.lastElementChild;
+    if(last){ last.classList.add('reveal'); setTimeout(()=>last.classList.remove('reveal'), 900); }
+    showToast(ing);
+  }
+}
+
+function showToast(ing){
+  toast.innerHTML =
+    `<span class="t-ic" style="filter:drop-shadow(0 0 8px ${ing.color})">${ing.emoji}</span>` +
+    `<span>새 재료 해금! <b style="color:${ing.color}">${ing.name}</b></span>`;
+  toast.classList.remove('show'); void toast.offsetWidth;
+  toast.classList.add('show');
+}
+
+/* ============================================================
+   시각 효과
+   ============================================================ */
+function tintBrew(color){
+  brew.style.background =
+    `radial-gradient(ellipse at 50% 40%, ${color}, color-mix(in srgb, ${color} 55%, #241546) 72%, #241546)`;
+}
+
+function dropIntoPot(key){
+  const ing = INGREDIENTS[key];
+  const p = document.createElement('div');
+  p.className='particle';
+  p.textContent = ing.emoji;
+  p.style.fontSize='24px';
+  p.style.left='50%'; p.style.top='-6px';
+  p.style.transform='translateX(-50%)';
+  p.style.filter=`drop-shadow(0 0 8px ${ing.color})`;
+  fxLayer.appendChild(p);
+  const start=performance.now(), dur=340;
+  (function fall(t){
+    const k=Math.min(1,(t-start)/dur);
+    p.style.top = (-6 + k*96)+'px';
+    p.style.opacity = k<0.8?1:(1-(k-0.8)/0.2);
+    if(k<1) requestAnimationFrame(fall); else p.remove();
+  })(start);
+}
+
+function puffBrew(){
+  brew.animate(
+    [{transform:'translateX(-50%) scaleY(1)'},
+     {transform:'translateX(-50%) scaleY(1.7)',offset:.4},
+     {transform:'translateX(-50%) scaleY(1)'}],
+    {duration:450, easing:'ease-out'});
+}
+
+function spawnSmoke(){
+  const cols = ['#c08bff','#b18bff','#7dffbc','#ffde9e'];
+  for(let i=0;i<14;i++){
+    const s=document.createElement('div');
+    s.className='particle';
+    const size=10+Math.random()*22;
+    s.style.width=s.style.height=size+'px';
+    s.style.borderRadius='50%';
+    const c=cols[(Math.random()*cols.length)|0];
+    s.style.background=`radial-gradient(circle at 35% 35%, ${c}, transparent 72%)`;
+    s.style.left=(50 + (Math.random()*46-23))+'%';
+    s.style.top='30px';
+    s.style.opacity='0';
+    smokeLayer.appendChild(s);
+    const rise=90+Math.random()*70, drift=(Math.random()*70-35);
+    const dur=900+Math.random()*700, delay=Math.random()*160;
+    s.animate(
+      [{transform:'translate(-50%,0) scale(.5)',opacity:0},
+       {transform:`translate(calc(-50% + ${drift*0.4}px),-${rise*0.4}px) scale(1)`,opacity:.85,offset:.3},
+       {transform:`translate(calc(-50% + ${drift}px),-${rise}px) scale(1.5)`,opacity:0}],
+      {duration:dur, delay:delay, easing:'ease-out'}
+    ).onfinish=()=>s.remove();
+  }
+}
+
+function burst(){
+  for(let i=0;i<16;i++){
+    const p=document.createElement('div');
+    p.className='particle';
+    p.style.width=p.style.height=(4+Math.random()*6)+'px';
+    p.style.borderRadius='50%';
+    p.style.background = Math.random()<0.5?'#ff5d7e':'#ffde9e';
+    p.style.left='50%'; p.style.top='40px';
+    p.style.boxShadow='0 0 8px currentColor';
+    fxLayer.appendChild(p);
+    const ang=Math.random()*Math.PI*2, dist=40+Math.random()*70;
+    p.animate(
+      [{transform:'translate(-50%,-50%) scale(1)',opacity:1},
+       {transform:`translate(calc(-50% + ${Math.cos(ang)*dist}px), calc(-50% + ${Math.sin(ang)*dist}px)) scale(.2)`,opacity:0}],
+      {duration:520+Math.random()*260, easing:'ease-out'}
+    ).onfinish=()=>p.remove();
+  }
+}
+
+function popupScore(txt,color){
+  popScore.textContent=txt;
+  popScore.style.color=color;
+  popScore.classList.remove('go'); void popScore.offsetWidth;
+  popScore.classList.add('go');
+}
+
+function witchCheer(bonus){
+  witch.classList.add('cheer');
+  cheerBubble.textContent = `훌륭해! +${bonus}`;
+  cheerBubble.classList.remove('show'); void cheerBubble.offsetWidth;
+  cheerBubble.classList.add('show');
+  setTimeout(()=>witch.classList.remove('cheer'), 1000);
+}
+
+/* ============================================================
+   메인 루프 & 게임 진행
+   ============================================================ */
+function startGame(nickname){
+  state = freshState();
+  state.nickname = (nickname || '이름없는 마녀').slice(0,10);
+  state.running = true;
+  startScreen.classList.add('hidden');
+  overScreen.classList.add('hidden');
+  comboFlame.classList.remove('on');
+  timeCell.classList.remove('warn'); timebar.classList.remove('warn');
+  toast.classList.remove('show');
+  tintBrew('var(--purple)');
+  renderShelf();
+  updateHUD();
+  newRecipe();
+
+  lastTs = performance.now();
+  cancelAnimationFrame(loopId);
+  loopId = requestAnimationFrame(loop);
+}
+
+function loop(ts){
+  const dt = (ts - lastTs)/1000;
+  lastTs = ts;
+
+  if(state.running){
+    // 전체 타이머
+    state.timeLeft -= dt;
+    if(state.timeLeft <= 0){
+      state.timeLeft = 0;
+      updateHUD();
+      timebarFill.style.width='0%';
+      return gameOver();
+    }
+
+    // 15초마다 재료 종류 해금
+    checkUnlock(TOTAL_TIME - state.timeLeft);
+
+    // 개별(까다로운 손님) 타이머 — 잠금 중엔 멈춤
+    if(state.orderLimit>0 && !state.locked){
+      state.orderLeft -= dt;
+      const r = Math.max(0, state.orderLeft/state.orderLimit);
+      orderTimerFill.style.width = (r*100)+'%';
+      if(state.orderLeft <= 0){
+        failOrder(true);
+      }
+    }
+
+    // HUD & 경고 상태
+    timeVal.textContent = Math.ceil(state.timeLeft);
+    timebarFill.style.width = (state.timeLeft/TOTAL_TIME*100)+'%';
+    const warn = state.timeLeft <= 10;
+    timeCell.classList.toggle('warn', warn);
+    timebar.classList.toggle('warn', warn);
+  }
+  loopId = requestAnimationFrame(loop);
+}
+
+/* ---- 리더보드 저장/로드/렌더 ---- */
+function loadBoard(){
+  try{
+    const arr = JSON.parse(localStorage.getItem(LB_KEY));
+    return Array.isArray(arr) ? arr : [];
+  }catch(e){ return []; }
+}
+function recordScore(name, score, entryId){
+  const board = loadBoard();
+  // entryId가 주어지면(=다시 시작) 기존 항목을 찾아 점수만 갱신
+  let entry = (entryId != null) ? board.find(e => e.at === entryId) : null;
+  if(entry){
+    entry.score = Math.max(entry.score, score);    // 자신의 최고 점수 유지
+    entry.name  = name;
+  }else{
+    // 새 등록 (시작 화면에서 시작 — 중복 닉네임이어도 별도 항목으로 등록)
+    entry = { name, score, at: Date.now() };
+    board.push(entry);
+  }
+  board.sort((a,b)=> b.score - a.score || a.at - b.at);
+  const trimmed = board.slice(0, 20);              // 상위 20개까지 보관
+  try{ localStorage.setItem(LB_KEY, JSON.stringify(trimmed)); }catch(e){}
+  try{ localStorage.setItem(NAME_KEY, name); }catch(e){}
+  return entry;
+}
+function renderBoard(highlight){
+  const top = loadBoard().slice(0, 5);             // TOP 5만 표시
+  boardList.innerHTML = '';
+  if(top.length === 0){
+    const li = document.createElement('li');
+    li.className = 'board-empty';
+    li.textContent = '첫 기록의 주인공이 되어보세요!';
+    boardList.appendChild(li);
+    return;
+  }
+  const medal = ['gold','silver','bronze'];
+  let marked = false;
+  top.forEach((e, i)=>{
+    const li = document.createElement('li');
+    // 방금 기록한 항목 강조 (동점자가 있어도 정확히 그 항목만)
+    if(!marked && highlight && e.at===highlight.at && e.name===highlight.name && e.score===highlight.score){
+      li.classList.add('me'); marked = true;
+    }
+    const rank = document.createElement('span');
+    rank.className = 'rank ' + (medal[i] || '');
+    rank.textContent = i + 1;
+    const nm = document.createElement('span');
+    nm.className = 'nm';
+    nm.textContent = e.name;                        // textContent → 닉네임 안전 처리
+    const sc = document.createElement('span');
+    sc.className = 'sc';
+    sc.textContent = e.score.toLocaleString();
+    li.append(rank, nm, sc);
+    boardList.appendChild(li);
+  });
+}
+
+function gameOver(reason){
+  state.running = false;
+  cancelAnimationFrame(loopId);
+  lockVeil.classList.remove('on');
+  state.locked = false;
+
+  // 닉네임 + 최종 점수를 localStorage에 자동 기록
+  //  · 첫 게임(새 등록) → currentEntryId 확보
+  //  · '다시 시작' 후 → 같은 항목 점수만 갱신
+  const entry = recordScore(state.nickname, state.score, currentEntryId);
+  currentEntryId = entry.at;
+  renderBoard(entry);
+
+  el('finalScore').textContent = state.score.toLocaleString();
+  el('finalLine').textContent = `완성한 물약 ${state.potions}개 · 최고 콤보 ×${state.bestCombo}`;
+
+  if(reason === 'bankrupt'){
+    // 점수가 음수로 떨어져 파산
+    el('overTitle').textContent = '파산! 💸';
+    el('overEmoji').textContent = '💸';
+    el('finalScore').style.color = 'var(--danger)';
+    el('overRank').textContent = '재료값을 감당 못 했어요. 순서를 더 신중하게!';
+  } else {
+    // 시간 종료 — 점수에 따른 등급
+    el('overTitle').textContent = '영업 종료!';
+    el('finalScore').style.color = 'var(--green)';
+    let rank, emoji;
+    if(state.score>=3000){ rank='전설의 대마녀! 상점이 문전성시예요. 🌟'; emoji='👑'; }
+    else if(state.score>=1800){ rank='솜씨 좋은 마녀! 단골이 늘겠어요. ✨'; emoji='🔮'; }
+    else if(state.score>=800){ rank='제법이에요. 조금만 더 손이 빨라지면 돼요. 🌙'; emoji='🌙'; }
+    else { rank='오늘도 수고했어요. 내일은 더 잘할 거예요. 🕯️'; emoji='🕯️'; }
+    el('overRank').textContent = rank;
+    el('overEmoji').textContent = emoji;
+  }
+
+  overScreen.classList.remove('hidden');
+}
+
+/* ============================================================
+   입력 바인딩
+   ============================================================ */
+shelf.addEventListener('click', (e)=>{
+  const btn = e.target.closest('.ing');
+  if(!btn) return;
+  addIngredient(btn.dataset.key, btn);
+});
+
+// 키보드 숫자키 지원 (해금된 재료 수만큼 1~N)
+window.addEventListener('keydown',(e)=>{
+  if(!state || !state.running) return;
+  const idx = parseInt(e.key,10) - 1;
+  const keys = activeKeys();
+  if(idx>=0 && idx<keys.length){
+    const k = keys[idx];
+    const btn = shelf.querySelector(`.ing[data-key="${k}"]`);
+    if(btn){ btn.classList.add('press'); setTimeout(()=>btn.classList.remove('press'),90); }
+    addIngredient(k, btn);
+  }
+});
+
+/* 닉네임 검증 후 시작 */
+function tryStart(){
+  const name = nickInput.value.trim();
+  if(!name){
+    nickWarn.classList.add('on');
+    nickInput.classList.remove('shake'); void nickInput.offsetWidth; nickInput.classList.add('shake');
+    nickInput.focus();
+    return;
+  }
+  nickWarn.classList.remove('on');
+  currentEntryId = null;   // 시작 화면에서 시작 → 랭킹에 새로 등록(중복 닉네임 허용)
+  startGame(name);
+}
+
+el('startBtn').addEventListener('click', tryStart);
+nickInput.addEventListener('keydown', (e)=>{ if(e.key==='Enter'){ e.preventDefault(); tryStart(); } });
+nickInput.addEventListener('input', ()=> nickWarn.classList.remove('on'));
+
+// 다시 시작 → 같은 닉네임으로 재도전
+el('restartBtn').addEventListener('click', ()=> startGame(state ? state.nickname : ''));
+
+// 지난 닉네임 자동 채우기
+try{ const last = localStorage.getItem(NAME_KEY); if(last) nickInput.value = last; }catch(e){}
+
+// 시작 화면 뒤에 기본 재료 선반을 미리 그려 무대(패널) 높이를 확보 → 시작 화면 오버레이가 잘리지 않도록
+state = freshState();
+renderShelf();
+
+/* ---- 배경 먼지 입자 생성 ---- */
+(function makeMotes(){
+  const wrap = el('motes');
+  for(let i=0;i<22;i++){
+    const m=document.createElement('div');
+    m.className='mote';
+    m.style.left=Math.random()*100+'%';
+    const d=6+Math.random()*10;
+    m.style.animationDuration=d+'s';
+    m.style.animationDelay=(-Math.random()*d)+'s';
+    const s=2+Math.random()*4;
+    m.style.width=m.style.height=s+'px';
+    wrap.appendChild(m);
+  }
+})();
+</script>
+</body>
+</html>
